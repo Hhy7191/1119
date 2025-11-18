@@ -1,0 +1,480 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>민화 색칠 놀이 앱 - Korean Folk Art Coloring</title>
+    <!-- Tailwind CSS CDN 로드 --><script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        /* Inter 폰트 사용 설정 (Tailwind 기본 폰트) */
+        :root {
+            font-family: 'Inter', sans-serif;
+        }
+        /* 캔버스 스타일 */
+        #coloringCanvas {
+            background-color: #f7f3e8; /* 기본 배경색 */
+            border: 4px solid #a38b5d; /* 나무 액자 느낌의 테두리 */
+            cursor: crosshair;
+            touch-action: none; /* 터치 스크롤 방지 */
+            max-width: 100%;
+            display: block;
+            margin: 0 auto;
+        }
+        .container-shadow {
+            box-shadow: 0 15px 30px -5px rgba(0, 0, 0, 0.2), 0 0 5px rgba(0, 0, 0, 0.05);
+        }
+        /* 버튼 스타일 */
+        .control-btn {
+            @apply px-4 py-2 font-semibold text-white rounded-lg transition duration-150 ease-in-out shadow-md hover:shadow-lg focus:outline-none focus:ring-4;
+        }
+        /* 스케치 버튼 내부 이미지 스타일 */
+        .sketch-btn {
+            /* 썸네일처럼 보이도록 높이 50px 유지 및 얇은 그림자 적용 */
+            @apply border-4 rounded-lg overflow-hidden relative transition duration-300 transform hover:scale-[1.05] focus:ring-2 focus:ring-offset-2 shadow-sm w-24;
+            height: 50px; /* 버튼 높이 고정 */
+        }
+        .sketch-btn img {
+            filter: grayscale(100%);
+            opacity: 0.8;
+            object-fit: cover; /* 이미지가 버튼에 맞게 잘리도록 */
+            width: 100%;
+            height: 100%;
+        }
+        .sketch-btn.active {
+            border-color: #964B00;
+        }
+        .sketch-btn.active img {
+            filter: none;
+            opacity: 1;
+        }
+        /* 텍스트(이름)를 제거했으므로, 텍스트 스타일은 더 이상 필요하지 않습니다. */
+        /* .sketch-btn span {
+            @apply absolute inset-0 flex items-center justify-center text-white text-sm font-bold bg-black/30;
+            pointer-events: none;
+        } */
+    </style>
+</head>
+<body class="bg-gray-100 min-h-screen py-8 px-4 sm:px-6 lg:px-8">
+
+    <div id="app" class="max-w-7xl mx-auto">
+        <header class="text-center mb-10">
+            <h1 class="text-4xl sm:text-5xl font-extrabold text-[#964B00] mb-2">🎨 민화 색칠 놀이</h1>
+            <p class="text-xl text-gray-700">작은 밑그림을 선택하면, 큰 캔버스에 확대되어 나타납니다.</p>
+        </header>
+
+        <!-- 1. 스케치 선택 --><section class="mb-10 p-6 bg-white rounded-xl container-shadow">
+            <h2 class="text-2xl font-bold text-gray-800 mb-4 border-b pb-2">① 밑그림 선택 (미리보기)</h2>
+            <!-- flex를 사용하여 버튼을 중앙에 모아 썸네일 느낌을 강조 --><div id="sketch-selection" class="flex justify-center flex-wrap gap-4">
+                <button onclick="loadSketch(1)" id="btn-sketch-1" class="sketch-btn border-gray-300 focus:ring-purple-500">
+                    <img src="https://i.postimg.cc/L5kP3bmb/1.jpg" alt="밑그림 1">
+                </button>
+                <button onclick="loadSketch(2)" id="btn-sketch-2" class="sketch-btn border-gray-300 focus:ring-purple-500">
+                    <img src="https://i.postimg.cc/2yNvvDfm/2.jpg" alt="밑그림 2">
+                </button>
+                <button onclick="loadSketch(3)" id="btn-sketch-3" class="sketch-btn border-gray-300 focus:ring-purple-500">
+                    <img src="https://i.postimg.cc/wMYJJpYr/3.jpg" alt="밑그림 3">
+                </button>
+                <!-- 새로 추가된 밑그림 4 (호랑이) -->
+                <button onclick="loadSketch(4)" id="btn-sketch-4" class="sketch-btn border-gray-300 focus:ring-purple-500">
+                    <img src="https://i.postimg.cc/wj1G0XsP/4.jpg" alt="밑그림 4">
+                </button>
+                <!-- 새로 추가된 밑그림 5 (파도) -->
+                <button onclick="loadSketch(5)" id="btn-sketch-5" class="sketch-btn border-gray-300 focus:ring-purple-500">
+                    <img src="https://i.postimg.cc/K81HJPgH/5.jpg" alt="밑그림 5">
+                </button>
+            </div>
+        </section>
+
+        <!-- 2. 색칠 도구 및 캔버스 --><section class="grid grid-cols-1 lg:grid-cols-4 gap-8 mb-10">
+            <!-- 컨트롤 패널 (색상, 낙관, 저장) --><div class="lg:col-span-1 p-6 bg-white rounded-xl container-shadow h-fit order-2 lg:order-1">
+                <h2 class="text-2xl font-bold text-gray-800 mb-4 border-b pb-2">② 색칠 도구</h2>
+
+                <!-- 색상 선택 --><div class="mb-6">
+                    <label class="block text-lg font-medium text-gray-700 mb-2">🖌️ 색상 선택</label>
+                    <input type="color" id="colorPicker" value="#964B00" class="w-full h-10 border-2 border-gray-300 rounded-lg cursor-pointer transition hover:border-gray-500">
+                </div>
+
+                <!-- 붓 크기 --><div class="mb-6">
+                    <label class="block text-lg font-medium text-gray-700 mb-2">⚫ 붓 크기</label>
+                    <input type="range" id="brushSize" min="1" max="50" value="10" class="w-full h-2 bg-gray-200 rounded-lg appearance-none cursor-pointer">
+                    <span id="brushSizeValue" class="text-sm text-gray-500 mt-1 block text-right">10</span>
+                </div>
+
+                <!-- 낙관 및 초기화 --><div class="mb-6 space-y-3">
+                    <button id="seal-mode-btn" class="control-btn bg-red-600 hover:bg-red-700 focus:ring-red-300 w-full" onclick="toggleSealMode()">
+                        🖈 낙관 찍기 모드 (클릭 후 캔버스 클릭)
+                    </button>
+                    <button class="control-btn bg-yellow-600 hover:bg-yellow-700 focus:ring-yellow-300 w-full" onclick="resetCanvas()">
+                        🔄 다시 색칠하기 (초기화)
+                    </button>
+                </div>
+                
+                <!-- 저장 버튼 --><div>
+                    <button class="control-btn bg-green-600 hover:bg-green-700 focus:ring-green-300 w-full text-xl" onclick="saveImage()">
+                        💾 그림 저장하기 (PNG)
+                    </button>
+                </div>
+            </div>
+
+            <!-- 캔버스 영역 --><div class="lg:col-span-3 p-2 bg-white rounded-xl container-shadow order-1 lg:order-2 flex justify-center items-center">
+                <canvas id="coloringCanvas"></canvas>
+            </div>
+        </section>
+    </div>
+
+    <script>
+        // 전역 변수 설정
+        const canvas = document.getElementById('coloringCanvas');
+        const ctx = canvas.getContext('2d');
+        const colorPicker = document.getElementById('colorPicker');
+        const brushSizeInput = document.getElementById('brushSize');
+        const brushSizeValueSpan = document.getElementById('brushSizeValue');
+        const sealModeBtn = document.getElementById('seal-mode-btn');
+
+        let isDrawing = false;
+        let sealMode = false;
+        let currentSketchUrl = null;
+
+        // 참고 원본 이미지 URL (캔버스 배경으로 사용됨)
+        const REFERENCE_IMAGE_URL = 'https://i.postimg.cc/zvYWWrYc/민화족자.jpg';
+        
+        // 밑그림 URL 매핑 (캔버스 위에 올라오는 스케치)
+        const SKETCH_URLS = {
+            1: 'https://i.postimg.cc/L5kP3bmb/1.jpg',
+            2: 'https://i.postimg.cc/2yNvvDfm/2.jpg',
+            3: 'https://i.postimg.cc/wMYJJpYr/3.jpg',
+            4: 'https://i.postimg.cc/wj1G0XsP/4.jpg', // 호랑이 밑그림 추가
+            5: 'https://i.postimg.cc/K81HJPgH/5.jpg'  // 파도 밑그림 추가
+        };
+        
+        // 그림 크기 비율 (배경 족자가 잘 보이도록 0.60으로 설정됨)
+        const DRAWING_SCALE_FACTOR = 0.60; 
+        
+        // 초기 설정 및 이벤트 리스너
+        window.onload = function() {
+            // 캔버스 크기 초기화 및 장면 그리기
+            resizeCanvas();
+            window.addEventListener('resize', resizeCanvas);
+            
+            // 캔버스 이벤트 리스너 등록 (PC 및 터치)
+            canvas.addEventListener('mousedown', startDrawing);
+            canvas.addEventListener('mouseup', stopDrawing);
+            canvas.addEventListener('mousemove', draw);
+            
+            canvas.addEventListener('touchstart', (e) => {
+                e.preventDefault(); // 기본 터치 동작 방지
+                startDrawing(e.touches[0]);
+            }, { passive: false });
+            canvas.addEventListener('touchend', stopDrawing);
+            canvas.addEventListener('touchmove', (e) => {
+                e.preventDefault(); // 기본 터치 동작 방지
+                draw(e.touches[0]);
+            }, { passive: false });
+
+            // 컨트롤 이벤트 리스너
+            colorPicker.addEventListener('input', updateContextStyle);
+            brushSizeInput.addEventListener('input', (e) => {
+                brushSizeValueSpan.textContent = e.target.value;
+                updateContextStyle();
+            });
+
+            // 초기 붓 스타일 설정
+            updateContextStyle();
+            
+            // 초기 밑그림 로드
+            loadSketch(1);
+        };
+
+        /**
+         * 이미지를 캔버스 크기에 맞게 조절하여 그립니다.
+         * isBackground가 true이면 캔버스에 잘리지 않고 전체 보이도록 (Contain 방식),
+         * false이면 DRAWING_SCALE_FACTOR(0.60)를 적용하여 중앙에 그립니다.
+         * @param {string} imageUrl - 그릴 이미지의 URL
+         * @param {boolean} isBackground - 배경 이미지로 사용할지 여부
+         * @param {function} [callback] - 이미지 로드 및 그리기 완료 후 실행할 콜백 함수
+         */
+        function drawImageToCanvas(imageUrl, isBackground, callback) {
+            const img = new Image();
+            img.crossOrigin = "anonymous"; 
+            img.onload = () => {
+                let drawX, drawY, drawWidth, drawHeight;
+
+                if (isBackground) {
+                    // 배경 이미지: 캔버스에 잘리지 않고 전체 보이도록 (Contain 방식)
+                    const canvasAspect = canvas.width / canvas.height;
+                    const imgAspect = img.width / img.height;
+
+                    if (imgAspect > canvasAspect) {
+                        // 이미지가 캔버스보다 가로로 길 때: 너비를 캔버스에 맞춤
+                        drawWidth = canvas.width;
+                        drawHeight = drawWidth / imgAspect;
+                    } else {
+                        // 이미지가 캔버스보다 세로로 길거나 같을 때: 높이를 캔버스에 맞춤
+                        drawHeight = canvas.height;
+                        drawWidth = drawHeight * imgAspect;
+                    }
+
+                    // 중앙 정렬
+                    drawX = (canvas.width - drawWidth) / 2;
+                    drawY = (canvas.height - drawHeight) / 2;
+                } else {
+                    // 밑그림: DRAWING_SCALE_FACTOR(0.60) 적용하여 중앙에 배치
+                    const scaledCanvasWidth = canvas.width * DRAWING_SCALE_FACTOR;
+                    const scaledCanvasHeight = canvas.height * DRAWING_SCALE_FACTOR;
+
+                    const imgAspect = img.width / img.height;
+
+                    if (imgAspect > scaledCanvasWidth / scaledCanvasHeight) {
+                        // 이미지가 캔버스보다 가로로 길 때
+                        drawWidth = scaledCanvasWidth;
+                        drawHeight = scaledCanvasWidth / imgAspect;
+                    } else {
+                        // 이미지가 캔버스보다 세로로 길거나 같을 때
+                        drawHeight = scaledCanvasHeight;
+                        drawWidth = scaledCanvasHeight * imgAspect;
+                    }
+
+                    drawX = (canvas.width - drawWidth) / 2;
+                    drawY = (canvas.height - drawHeight) / 2;
+                }
+                
+                ctx.drawImage(img, drawX, drawY, drawWidth, drawHeight);
+                if (callback) callback();
+            };
+            img.onerror = () => {
+                console.error("이미지 로드 실패:", imageUrl);
+            };
+            img.src = imageUrl;
+        }
+
+        /**
+         * 캔버스 크기를 부모 컨테이너에 맞게 조절하고 장면을 다시 그립니다.
+         */
+        function resizeCanvas() {
+            const container = canvas.parentNode;
+            const containerWidth = container.offsetWidth - 4; // 패딩 고려
+            
+            // 최대 폭 800px 또는 컨테이너 폭 중 작은 값으로 설정
+            const targetWidth = Math.min(800, containerWidth);
+            const aspectRatio = 1000 / 600; // 예상되는 이미지 비율을 사용하여 높이 설정
+            const targetHeight = targetWidth / aspectRatio;
+
+            canvas.width = targetWidth;
+            canvas.height = targetHeight;
+            
+            // 크기 조절 후 장면 다시 그리기 (사용자 드로잉은 초기화됨)
+            drawScene();
+        }
+        
+        /**
+         * 참고 원본을 배경으로 그리고, 그 위에 현재 밑그림을 그립니다.
+         */
+        function drawScene() {
+            // **주의: 이 함수는 사용자 드로잉을 지우고 배경과 밑그림만 다시 그립니다.**
+            ctx.clearRect(0, 0, canvas.width, canvas.height); 
+
+            // 1. 캔버스 배경색 채우기 (기본 종이 색)
+            ctx.fillStyle = "#f7f3e8";
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+            // 2. 참고 원본 이미지를 배경으로 그립니다. (잘리지 않음)
+            drawImageToCanvas(REFERENCE_IMAGE_URL, true, () => {
+                // 3. 밑그림이 선택된 경우, 그 위에 밑그림을 로드하여 겹칩니다. (0.60 비율 적용)
+                if (currentSketchUrl) {
+                    drawImageToCanvas(currentSketchUrl, false);
+                }
+            });
+
+            // 낙관 모드 해제 (혹시 모를 상황 대비)
+            sealMode = false;
+            sealModeBtn.classList.remove('bg-red-900', 'animate-pulse');
+            canvas.style.cursor = 'crosshair';
+        }
+
+        /**
+         * 새로운 스케치 이미지를 선택하고 캔버스에 로드하여 장면을 다시 그립니다.
+         * @param {number} sketchId - 선택된 스케치 ID (1, 2, 3, 4, 5).
+         */
+        function loadSketch(sketchId) {
+            currentSketchUrl = SKETCH_URLS[sketchId];
+            
+            // 버튼 스타일 업데이트
+            document.querySelectorAll('#sketch-selection button').forEach(btn => {
+                btn.classList.remove('border-purple-600', 'active');
+                btn.classList.add('border-gray-300');
+            });
+            const selectedBtn = document.getElementById(`btn-sketch-${sketchId}`);
+            selectedBtn.classList.remove('border-gray-300');
+            selectedBtn.classList.add('border-purple-600', 'active');
+
+            // 장면 다시 그리기
+            drawScene();
+        }
+
+
+        /**
+         * 캔버스를 초기화하고 현재 스케치를 다시 로드합니다.
+         */
+        function resetCanvas() {
+            if (currentSketchUrl) {
+                drawScene();
+                alert("색칠이 초기화되었습니다. 다시 시작해주세요.");
+            } else {
+                alert("먼저 밑그림을 선택해주세요.");
+            }
+        }
+
+        /**
+         * 드로잉을 시작합니다 (마우스 클릭 또는 터치 시작).
+         */
+        function startDrawing(e) {
+            if (!currentSketchUrl) {
+                alert("색칠을 시작하려면 먼저 밑그림을 선택해주세요.");
+                return;
+            }
+            const { x, y } = getMousePos(e);
+
+            if (sealMode) {
+                placeSeal(x, y);
+                toggleSealMode(); // 낙관 찍은 후 모드 해제
+                return;
+            }
+
+            isDrawing = true;
+            ctx.beginPath();
+            ctx.moveTo(x, y);
+        }
+
+        /**
+         * 드로잉을 중지합니다 (마우스 놓기 또는 터치 종료).
+         */
+        function stopDrawing() {
+            isDrawing = false;
+            ctx.closePath();
+        }
+
+        /**
+         * 드로잉을 수행합니다 (마우스 이동 또는 터치 이동).
+         */
+        function draw(e) {
+            if (!isDrawing) return;
+
+            const { x, y } = getMousePos(e);
+            
+            ctx.lineTo(x, y);
+            ctx.stroke();
+            
+            // 선이 끊기지 않도록 다음 시작점 설정
+            ctx.beginPath();
+            ctx.moveTo(x, y);
+        }
+
+        /**
+         * 마우스 또는 터치 이벤트를 캔버스 좌표로 변환합니다.
+         */
+        function getMousePos(e) {
+            const rect = canvas.getBoundingClientRect();
+            const scaleX = canvas.width / rect.width;
+            const scaleY = canvas.height / rect.height;
+            
+            let clientX, clientY;
+            if (e.clientX !== undefined) {
+                // 마우스 이벤트
+                clientX = e.clientX;
+                clientY = e.clientY;
+            } else if (e.targetTouches && e.targetTouches.length > 0) {
+                // 터치 이벤트
+                clientX = e.targetTouches[0].clientX;
+                clientY = e.targetTouches[0].clientY;
+            } else if (e.x !== undefined) {
+                // 터치 move/end 시
+                clientX = e.x;
+                clientY = e.y;
+            } else {
+                return { x: 0, y: 0 };
+            }
+
+            return {
+                x: (clientX - rect.left) * scaleX,
+                y: (clientY - rect.top) * scaleY
+            };
+        }
+
+        /**
+         * 캔버스 컨텍스트의 드로잉 스타일을 업데이트합니다.
+         */
+        function updateContextStyle() {
+            ctx.strokeStyle = colorPicker.value;
+            ctx.lineWidth = brushSizeInput.value;
+            ctx.lineCap = 'round';
+            ctx.lineJoin = 'round';
+        }
+
+        /**
+         * 낙관 찍기 모드를 토글합니다.
+         */
+        function toggleSealMode() {
+            sealMode = !sealMode;
+            if (sealMode) {
+                sealModeBtn.classList.add('bg-red-900', 'animate-pulse');
+                canvas.style.cursor = 'url("data:image/svg+xml,%3Csvg xmlns=\'http://www.w3.org/2000/svg\' width=\'32\' height=\'32\' viewBox=\'0 0 32 32\'%3E%3Crect x=\'1\' y=\'1\' width=\'30\' height=\'30\' fill=\'red\'%2F%3E%3Cpath d=\'M10 22L22 10\' stroke=\'white\' stroke-width=\'2\'%2F%P%3Cpath d=\'M10 10L22 22\' stroke=\'white\' stroke-width=\'2\'%2F%3E%3C%2Fsvg%3E") 16 16, pointer';
+                alert("낙관 찍기 모드가 활성화되었습니다. 캔버스의 원하는 위치를 클릭하세요.");
+            } else {
+                sealModeBtn.classList.remove('bg-red-900', 'animate-pulse');
+                canvas.style.cursor = 'crosshair';
+            }
+        }
+
+        /**
+         * 캔버스에 낙관(붉은 사각 도장)을 찍습니다.
+         * @param {number} x - 캔버스 x 좌표
+         * @param {number} y - 캔버스 y 좌표
+         */
+        function placeSeal(x, y) {
+            const size = 30; // 낙관 크기
+            const offset = size / 2;
+
+            ctx.save();
+            
+            // 붉은 사각형 (도장)
+            ctx.fillStyle = '#C0392B'; // 짙은 붉은색
+            ctx.fillRect(x - offset, y - offset, size, size);
+
+            // 흰색 테두리 (낙관의 종이 느낌)
+            ctx.strokeStyle = 'white';
+            ctx.lineWidth = 1.5;
+            ctx.strokeRect(x - offset, y - offset, size, size);
+
+            // 한자 텍스트 (예: '美' - 아름다울 미)
+            ctx.fillStyle = 'white';
+            ctx.font = `bold ${size * 0.7}px serif`; 
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            ctx.fillText('美', x, y + 2); 
+
+            ctx.restore();
+        }
+
+        /**
+         * 캔버스 이미지를 PNG 파일로 저장합니다.
+         */
+        function saveImage() {
+            if (!currentSketchUrl) {
+                alert("저장할 밑그림을 먼저 선택하고 색칠을 시작해주세요.");
+                return;
+            }
+            // 캔버스 데이터를 이미지 URL로 변환
+            const dataURL = canvas.toDataURL('image/png');
+            
+            // 다운로드 링크 생성 및 클릭
+            const a = document.createElement('a');
+            a.href = dataURL;
+            a.download = `나의_민화_작품_${new Date().toISOString().slice(0, 10)}.png`;
+            document.body.appendChild(a);
+            a.click();
+            document.body.removeChild(a);
+            alert("작품이 PNG 파일로 저장되었습니다!");
+        }
+
+    </script>
+</body>
+</html>
